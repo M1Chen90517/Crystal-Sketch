@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>晶面与晶向 · Crystal Sketch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#132f38;font:15px/1.65 "Microsoft YaHei",sans-serif}
+main{margin:25px auto;width:min(1100px,94%)}header,nav,.line,footer{display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+header{border-bottom:2px solid #17323b;padding-bottom:14px;margin-bottom:20px}h1,h2,p,figure{margin:0}h1{font-size:26px}h2{font-size:17px}small{font:600 12px monospace;letter-spacing:1px}
+button,select{border:1px solid #c7cec8;font:inherit;border-radius:7px;padding:8px 13px;cursor:pointer;background:#fffefa;color:inherit}button:hover{border-color:#157771}button[aria-pressed=true],#save{background:#135b5a;color:white;border-color:#135b5a}
+section{display:grid;grid-template-columns:1.6fr 1fr;gap:18px}
+article,aside{border:1px solid #d5dacf;border-radius:14px;background:#fffefa;padding:22px;min-width:0}
+figure{background:radial-gradient(#2448581a 1px,transparent 1px) 0 0/18px 18px;margin:12px 0}
+svg{display:block;width:100%;max-height:500px;cursor:grab;touch-action:none}
+svg:active{cursor:grabbing}nav{justify-content:start;gap:6px}nav button{font:16px monospace;padding:10px}
+label{flex:1;display:grid;gap:6px}select{font:18px monospace;width:100%}.fields{margin:15px 0 20px}#turn{width:100%;accent-color:#135b5a}
+#formula{font:600 24px/1.6 Consolas,monospace;overflow-wrap:anywhere}#details{padding:16px 0}#details div{padding-top:10px}
+.note{padding:13px;background:#eff4ef;border-left:3px solid #117869;font-size:14px}#error{color:#b5371b}
+footer{margin-top:16px;color:#4a6265}#name{font:600 19px monospace}
+@media(max-width:740px){section{grid-template-columns:1fr;gap:12px}main{margin:12px auto}header{margin-bottom:12px}article,aside{padding:14px}h1{font-size:22px}button{padding:7px 10px}#name{font-size:17px}svg{max-height:370px}figure{margin:2px 0}}
+</style>
+<main><header><h1>晶面与晶向</h1><small>CRYSTAL SKETCH &nbsp; / &nbsp; CUBIC</small></header>
+<section>
+<article>
+<div class="line"><nav id="modes"><button>晶面</button><button>晶向</button><button>对照</button></nav><span id="name"></span></div>
+<figure><svg id="cell" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 550" role="img" aria-label="立方晶胞投影"></svg></figure>
+<div class="line"><label>水平旋转<input type="range" id="turn" min="-180" max="180" value="32"></label><button id="reset">恢复视角</button></div>
+</article>
+<aside><h2>挑一组指数</h2>
+<div class="line fields"><label>h<select id="h"></select></label><label>k<select id="k"></select></label><label>l<select id="l"></select></label></div>
+<nav id="examples"><button>001</button><button>110</button><button>111</button><button>210</button><button>002</button></nav>
+<p id="error" role="alert"></p>
+<div id="details" aria-live="polite"></div>
+<p class="note">圆括号 (hkl) 表示晶面，方括号 [hkl] 表示晶向。在立方晶系中，同指数晶向垂直于对应晶面。投影到屏幕后，夹角看起来可能不等于 90°。</p>
+</aside></section>
+<footer>拖动晶胞可旋转。坐标以晶格常数为单位，蓝绿色表示晶面，橙色表示晶向。<button id="save">导出 SVG 图 ↓</button></footer></main>
+<script src="geometry.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const {build,edges,corners,project}=Crystal;
+const fields=['h','k','l'].map($);
+let mode=2, turn=32, tilt=24, drag=null;
+const frac=x=>x===Infinity?'∞':x===0?'0':x===1?'1':Math.abs(x-2/3)<1e-7?'2/3':'1/'+Math.round(1/x);
+const coord=p=>'('+p.map(frac).join(', ')+')';
+const pt=p=>project(p,turn,tilt).map(x=>x.toFixed(2));
+function segment(a,b,stroke,w,attrs=''){
+  const [x,y]=pt(a),[u,v]=pt(b);
+  return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+stroke+'" stroke-width="'+w+'" '+attrs+'/>';
+}
+function dot(p,color,r){
+  const [x,y]=pt(p);return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'"/>';
+}
+function label(p,s,dx,dy){
+  const [x,y]=pt(p);
+  return '<text x="'+(+x+dx)+'" y="'+(+y+dy)+'" style="font:bold 20px monospace;paint-order:stroke;stroke:#fffefa;stroke-width:5;fill:#213d47">'+s+'</text>';
+}
+function draw(){
+  const vals=fields.map(f=>+f.value), key=vals.join(''), origin=[0,0,0];
+  const valid=vals.some(Boolean);
+  $('error').textContent=valid?'':'至少有一个指数应大于 0。';
+  $('save').disabled=!valid;
+  document.querySelectorAll('#modes button').forEach((b,i)=>b.setAttribute('aria-pressed',i===mode));
+  document.querySelectorAll('#examples button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===key));
+  $('turn').value=turn;
+  $('name').textContent=valid?['('+key+')','['+key+']','('+key+')  ⊥  ['+key+']'][mode]:'—';
+  let svg='<defs><marker id="arr" viewBox="0 0 12 10" refX="11" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L12 5L0 10L3 5Z" fill="#d84c1a"/></marker></defs>';
+  for(const [a,b] of edges)svg+=segment(a,b,'#78959c',1.7);
+  const axes=[[1,0,0],[0,1,0],[0,0,1]];
+  for(const p of axes)svg+=segment(origin,p,'#1a3845',3);
+  for(const p of corners)svg+=dot(p,'#3d5962',3.6);
+  $('details').innerHTML='';
+  if(valid){
+    const {points,intercepts,end}=build(vals);
+    let html='';
+    if(mode!==1){
+      svg+='<polygon points="'+points.map(p=>pt(p).join(',')).join(' ')+'" fill="#14a79e" fill-opacity=".32" stroke="#08766c" stroke-width="3"/>';
+      for(const p of points)svg+=dot(p,'#08766c',5);
+      const eq=vals.map((v,i)=>v?(v===1?'':v)+'xyz'[i]:'').filter(Boolean).join(' + ')+' = 1';
+      html='<div id="formula">'+eq+'</div><div><b>三轴截距</b>　'+coord(intercepts)+'</div>'+
+        '<div><b>晶面顶点</b>　'+points.map(coord).join('、')+'</div>'+
+        '<div>依次连接这 '+points.length+' 个点，最后回到起点。∞ 表示晶面平行于该轴。</div>';
+    }
+    if(mode!==0){
+      const distance=Math.hypot(...pt(origin).map((v,i)=>v-pt(end)[i]));
+      if(distance>12)svg+=segment(origin,end,'#d84c1a',5,'marker-end="url(#arr)"');
+      else svg+=dot(end,'#d84c1a',6);
+      html+='<div><b>晶向</b>　O → '+coord(end)+'</div><div>三轴分量按 '+vals.join(' ∶ ')+' 取值，再等比例缩放到晶胞边界。'+(distance<40?'此时箭头接近视线方向，转动晶胞再看。':'')+'</div>';
+    }
+    $('details').innerHTML=html;
+  }
+  svg+=dot(origin,'#162f37',5)+label(origin,'O',-18,-10);
+  axes.forEach((p,i)=>{svg+=label(p,'xyz'[i],i===2?9:turn>0&&i===0?-18:8,i===2?-8:20)});
+  $('cell').innerHTML=svg;
+}
+fields.forEach(f=>{f.innerHTML=[0,1,2,3].map(n=>'<option>'+n+'</option>').join('');f.onchange=draw});
+function set(key){fields.forEach((f,i)=>f.value=key[i]);draw()}
+document.querySelectorAll('#examples button').forEach(b=>b.onclick=()=>set(b.textContent));
+document.querySelectorAll('#modes button').forEach((b,i)=>b.onclick=()=>{mode=i;draw()});
+$('turn').oninput=e=>{turn=+e.target.value;draw()};
+$('reset').onclick=()=>{turn=32;tilt=24;draw()};
+const cell=$('cell');
+cell.onpointerdown=e=>{cell.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,turn,tilt]};
+cell.onpointermove=e=>{
+  if(!drag)return;
+  turn=((Math.round(drag[2]+(e.clientX-drag[0])*.65)+180)%360+360)%360-180;
+  tilt=Math.min(70,Math.max(-70,drag[3]+(e.clientY-drag[1])*.35));draw();
+};
+cell.onpointerup=cell.onpointercancel=cell.onlostpointercapture=()=>drag=null;
+$('save').onclick=()=>{
+  const a=document.createElement('a');
+  const image=cell.cloneNode(true);
+  image.setAttribute('width',600);image.setAttribute('height',550);
+  image.insertAdjacentHTML('beforeend','<text x="18" y="32" font-size="20" font-family="monospace" fill="#153b40">'+$('name').textContent+'</text>');
+  a.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(image)],{type:'image/svg+xml'}));
+  a.download=['plane','direction','compare'][mode]+'-'+fields.map(f=>f.value).join('')+'.svg';
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+set('111');
+</script></html>
