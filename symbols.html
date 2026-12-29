@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>五种半导体器件 · 看图自测</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5ef;color:#16323b;margin:4vh auto;max-width:1050px;padding:0 4%;font:16px/1.7 system-ui}
+h1{font-size:26px;margin:0}header,nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}a{color:#135b5a}nav{justify-content:start;margin:16px 0}button{background:#fffefa;border:1px solid #b8c9c6;padding:9px 15px;border-radius:8px;font:inherit;cursor:pointer;color:inherit}button:hover,button[aria-pressed=true],#next{background:#135b5a;color:white}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:14px}article{padding:18px;background:white;border:1px solid #dedfd8;border-radius:14px}h2{font-size:18px;margin:0}svg{width:100%;max-width:250px;margin:auto;display:block}article p{font-size:15px;margin:0}#feedback{font-weight:bold;color:#9a401e}footer{margin-top:20px}
+@media print{nav,header a,#quiz{display:none}section{grid-template-columns:repeat(3,1fr)}article{break-inside:avoid}}
+</style>
+<header><h1>半导体器件识图</h1><a href="index.html">晶面与晶向 ↗</a></header>
+<nav><button id="learn">对照学习</button><button id="start">五题自测</button></nav>
+<section id="gallery"></section>
+<div id="quiz" hidden><article><h2 id="score"></h2><div id="image"></div><nav id="choices"></nav><p role="status" id="feedback"></p><button id="next">下一题</button></article></div>
+<footer>三极管看发射极 E 的箭头。MOS 管采用四端画法，衬底 B 单独引出，栅极 G 与沟道之间留空。这里的 B 表示衬底，在三极管里 B 表示基极。图中橙色只用于强调箭头。</footer>
+<script>
+const cards=[
+ ['NPN 三极管','发射极箭头从基极方向指向外侧。上方为集电极 C。'],
+ ['PNP 三极管','发射极箭头朝向基极。和 NPN 对照，注意箭头仍在 E 支路。'],
+ ['增强型 NMOS','沟道分三段，衬底箭头指向沟道。零栅源电压下通常截止。'],
+ ['耗尽型 NMOS','沟道为连续实线，衬底箭头指向沟道。零栅源电压下已有导电沟道。'],
+ ['增强型 PMOS','沟道分三段，衬底箭头背离沟道。图中漏极 D 在上、源极 S 在下。']
+];
+function symbol(i){
+ const mos=i>=2;
+ const path=mos?'M18 130H72 M72 46V134 M92 50H150V16 M92 130H150V164 M92 90H185':'M18 90H80 M80 43V137 M80 68L150 33V16 M80 112L150 147V164';
+ const channel=i===3?'M92 38V142':'M92 38V62 M92 78V102 M92 118V142';
+ const arrow=['141,142.5 116,142 126,122','90,117 115,117 105,137','98,90 120,80 120,100','98,90 120,80 120,100','157,90 135,80 135,100'][i];
+ return '<svg viewBox="0 0 210 180" role="img" aria-label="器件符号"><path stroke="#16323b" stroke-width="4" fill="none" d="'+path+(mos?' '+channel:'')+'"/><polygon fill="#ce4e20" points="'+arrow+'"/><g font-size="17" font-family="monospace" fill="#16323b"><text x="6" y="'+(mos?135:95)+'">'+(mos?'G':'B')+'</text><text x="160" y="23">'+(mos?'D':'C')+'</text><text x="160" y="170">'+(mos?'S':'E')+'</text>'+(mos?'<text x="191" y="96">B</text>':'')+'</g></svg>';
+}
+const $=id=>document.getElementById(id);
+$('gallery').innerHTML=cards.map(([name,hint],i)=>'<article><h2>'+name+'</h2>'+symbol(i)+'<p>'+hint+'</p></article>').join('');
+let queue,pos,points,locked;
+function mode(test){
+ $('gallery').style.display=test?'none':'grid';$('quiz').hidden=!test;
+ $('learn').setAttribute('aria-pressed',!test);$('start').setAttribute('aria-pressed',test);
+}
+function show(){
+ locked=false;$('next').hidden=true;$('feedback').textContent='';
+ $('score').textContent='第 '+(pos+1)+' / 5 题 · 已答对 '+points+' 题';
+ $('image').innerHTML=symbol(queue[pos]);
+ $('choices').innerHTML=cards.map(([s],i)=>'<button data-i="'+i+'">'+s+'</button>').join('');
+}
+function answer(i){
+ if(locked)return;locked=true;
+ const correct=queue[pos],ok=i===correct;
+ if(ok)points++;
+ $('feedback').textContent=(ok?'答对了。':'正确答案为 '+cards[correct][0]+'。')+cards[correct][1];
+ $('score').textContent='已答 '+(pos+1)+' / 5 · 答对 '+points+' 题';
+ $('next').textContent=pos===4?'再练一次':'下一题';$('next').hidden=false;
+ document.querySelectorAll('#choices button').forEach(b=>{b.disabled=true;b.setAttribute('aria-pressed',+b.dataset.i===correct)});
+}
+$('choices').onclick=e=>{if(e.target.dataset.i!==undefined)answer(+e.target.dataset.i)};
+$('start').onclick=()=>{
+ queue=[0,1,2,3,4];
+ for(let i=4;i>0;i--){const j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]]}
+ pos=points=0;mode(true);show();
+};
+$('next').onclick=()=>{if(locked){if(++pos===5)$('start').onclick();else show()}};
+$('learn').onclick=()=>mode(false);mode(false);
+</script></html>
